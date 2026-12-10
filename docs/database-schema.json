@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "dialect": "sqlite",
+  "notes": {
+    "tenancy": "Every organization-owned table includes organization_id and all queries must filter by it. Users are global identities; memberships link users to organizations and roles.",
+    "timestamps": "Store ISO-8601 UTC timestamps in created_at/updated_at.",
+    "hierarchy": "org_units uses nullable parent_id for flexible parent-child hierarchy; type is configurable text.",
+    "presence_vs_capacity": "presence_status is online/offline only; workload/availability is computed from schedules, assignments, task effort, and approved leave.",
+    "migrations": "Use schema_version table. Apply forward-only SQL migrations in backend/migrations; initialize when DB missing."
+  },
+  "tables": {
+    "schema_version": {
+      "columns": {
+        "version": { "type": "integer", "primary_key": true },
+        "applied_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" }
+      }
+    },
+    "organizations": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "name": { "type": "text", "nullable": false },
+        "timezone": { "type": "text", "nullable": false, "default": "UTC" },
+        "created_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" },
+        "updated_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" }
+      }
+    },
+    "users": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "email": { "type": "text", "nullable": false, "unique": true },
+        "name": { "type": "text", "nullable": false },
+        "password_hash": { "type": "text", "nullable": false },
+        "created_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" },
+        "updated_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" }
+      }
+    },
+    "memberships": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "organization_id": { "type": "integer", "nullable": false, "fk": "organizations.id" },
+        "user_id": { "type": "integer", "nullable": false, "fk": "users.id" },
+        "role": { "type": "text", "nullable": false, "check": "role in ('owner','admin','department_manager','team_leader','employee')" },
+        "status": { "type": "text", "nullable": false, "default": "active" },
+        "created_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" }
+      },
+      "constraints": ["UNIQUE(organization_id, user_id)"],
+      "indexes": ["organization_id", "user_id", "(organization_id, role)"]
+    },
+    "sessions": {
+      "columns": {
+        "token": { "type": "text", "primary_key": true },
+        "user_id": { "type": "integer", "nullable": false, "fk": "users.id" },
+        "expires_at": { "type": "text", "nullable": false },
+        "created_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" }
+      },
+      "indexes": ["user_id", "expires_at"]
+    },
+    "invitations": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "organization_id": { "type": "integer", "nullable": false, "fk": "organizations.id" },
+        "email": { "type": "text", "nullable": false },
+        "role": { "type": "text", "nullable": false },
+        "token": { "type": "text", "nullable": false, "unique": true },
+        "invited_by": { "type": "integer", "nullable": false, "fk": "users.id" },
+        "accepted_at": { "type": "text", "nullable": true },
+        "expires_at": { "type": "text", "nullable": true },
+        "created_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" }
+      },
+      "indexes": ["organization_id", "email", "token"]
+    },
+    "org_units": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "organization_id": { "type": "integer", "nullable": false, "fk": "organizations.id" },
+        "parent_id": { "type": "integer", "nullable": true, "fk": "org_units.id" },
+        "name": { "type": "text", "nullable": false },
+        "type": { "type": "text", "nullable": false },
+        "created_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" },
+        "updated_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" }
+      },
+      "indexes": ["organization_id", "(organization_id,parent_id)"]
+    },
+    "employee_profiles": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "organization_id": { "type": "integer", "nullable": false, "fk": "organizations.id" },
+        "user_id": { "type": "integer", "nullable": false, "fk": "users.id" },
+        "org_unit_id": { "type": "integer", "nullable": true, "fk": "org_units.id" },
+        "title": { "type": "text", "nullable": true },
+        "work_email": { "type": "text", "nullable": true },
+        "timezone": { "type": "text", "nullable": false, "default": "UTC" },
+        "work_hours_start": { "type": "text", "nullable": true },
+        "work_hours_end": { "type": "text", "nullable": true },
+        "presence_status": { "type": "text", "nullable": false, "default": "offline", "check": "presence_status in ('online','offline')" },
+        "created_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" },
+        "updated_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" }
+      },
+      "constraints": ["UNIQUE(organization_id, user_id)"],
+      "indexes": ["organization_id", "(organization_id,org_unit_id)", "user_id"]
+    },
+    "skills": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "organization_id": { "type": "integer", "nullable": false, "fk": "organizations.id" },
+        "name": { "type": "text", "nullable": false }
+      },
+      "constraints": ["UNIQUE(organization_id, name)"],
+      "indexes": ["organization_id"]
+    },
+    "employee_skills": {
+      "columns": {
+        "organization_id": { "type": "integer", "nullable": false, "fk": "organizations.id" },
+        "employee_profile_id": { "type": "integer", "nullable": false, "fk": "employee_profiles.id" },
+        "skill_id": { "type": "integer", "nullable": false, "fk": "skills.id" }
+      },
+      "constraints": ["PRIMARY KEY(employee_profile_id, skill_id)"],
+      "indexes": ["organization_id", "skill_id"]
+    },
+    "tasks": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "organization_id": { "type": "integer", "nullable": false, "fk": "organizations.id" },
+        "title": { "type": "text", "nullable": false },
+        "description": { "type": "text", "nullable": true },
+        "required_skills_json": { "type": "text", "nullable": true },
+        "effort_hours": { "type": "real", "nullable": true },
+        "priority": { "type": "text", "nullable": false, "default": "medium", "check": "priority in ('low','medium','high','urgent')" },
+        "deadline": { "type": "text", "nullable": true },
+        "status": { "type": "text", "nullable": false, "default": "assigned", "check": "status in ('assigned','in_progress','blocked','completed')" },
+        "assignee_user_id": { "type": "integer", "nullable": true, "fk": "users.id" },
+        "created_by_user_id": { "type": "integer", "nullable": false, "fk": "users.id" },
+        "created_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" },
+        "updated_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" }
+      },
+      "indexes": ["organization_id", "(organization_id,assignee_user_id)", "(organization_id,status)", "(organization_id,deadline)"]
+    },
+    "task_updates": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "organization_id": { "type": "integer", "nullable": false, "fk": "organizations.id" },
+        "task_id": { "type": "integer", "nullable": false, "fk": "tasks.id" },
+        "actor_user_id": { "type": "integer", "nullable": true, "fk": "users.id" },
+        "old_status": { "type": "text", "nullable": true },
+        "new_status": { "type": "text", "nullable": true },
+        "note": { "type": "text", "nullable": true },
+        "created_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" }
+      },
+      "indexes": ["organization_id", "(organization_id,task_id)", "created_at"]
+    },
+    "leave_requests": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "organization_id": { "type": "integer", "nullable": false, "fk": "organizations.id" },
+        "user_id": { "type": "integer", "nullable": false, "fk": "users.id" },
+        "start_date": { "type": "text", "nullable": false },
+        "end_date": { "type": "text", "nullable": false },
+        "status": { "type": "text", "nullable": false, "default": "pending", "check": "status in ('pending','approved','rejected')" },
+        "reason": { "type": "text", "nullable": true },
+        "reviewed_by_user_id": { "type": "integer", "nullable": true, "fk": "users.id" },
+        "reviewed_at": { "type": "text", "nullable": true },
+        "created_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" }
+      },
+      "indexes": ["organization_id", "(organization_id,user_id)", "(organization_id,status)", "(organization_id,start_date,end_date)"]
+    },
+    "ai_policies": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "organization_id": { "type": "integer", "nullable": false, "fk": "organizations.id" },
+        "mode": { "type": "text", "nullable": false, "default": "recommendation", "check": "mode in ('off','recommendation','automatic')" },
+        "auto_assign_enabled": { "type": "integer", "nullable": false, "default": 0 },
+        "config_json": { "type": "text", "nullable": true },
+        "updated_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" }
+      },
+      "constraints": ["UNIQUE(organization_id)"],
+      "indexes": ["organization_id"]
+    },
+    "ai_recommendations": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "organization_id": { "type": "integer", "nullable": false, "fk": "organizations.id" },
+        "task_id": { "type": "integer", "nullable": true, "fk": "tasks.id" },
+        "requested_by_user_id": { "type": "integer", "nullable": true, "fk": "users.id" },
+        "mode": { "type": "text", "nullable": false },
+        "input_snapshot_json": { "type": "text", "nullable": false },
+        "output_json": { "type": "text", "nullable": false },
+        "explanation": { "type": "text", "nullable": true },
+        "status": { "type": "text", "nullable": false, "default": "suggested", "check": "status in ('suggested','accepted','rejected','applied','invalid')" },
+        "created_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" }
+      },
+      "indexes": ["organization_id", "(organization_id,task_id)", "(organization_id,status)"]
+    },
+    "audit_events": {
+      "columns": {
+        "id": { "type": "integer", "primary_key": true },
+        "organization_id": { "type": "integer", "nullable": false, "fk": "organizations.id" },
+        "actor_user_id": { "type": "integer", "nullable": true, "fk": "users.id" },
+        "action": { "type": "text", "nullable": false },
+        "entity_type": { "type": "text", "nullable": false },
+        "entity_id": { "type": "text", "nullable": true },
+        "details_json": { "type": "text", "nullable": true },
+        "created_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" }
+      },
+      "indexes": ["organization_id", "(organization_id,entity_type,entity_id)", "created_at"]
+    }
+  }
+}
