@@ -2,7 +2,7 @@
 
 ## Scope
 
-Proposed schema for MVP (Part 5). Not implemented until schema is approved.
+MVP schema (Part 5), approved and implemented in `backend/migrations`.
 
 ## Tenancy and access
 
@@ -13,18 +13,19 @@ Proposed schema for MVP (Part 5). Not implemented until schema is approved.
 
 ## Core entities
 
-- **Org structure:** `org_units` (`parent_id` nullable) supports Org > Departments > Teams and custom unit types.
+- **Org structure:** `org_units` (`parent_id` nullable) supports Org > Departments > Teams and custom unit types. `manager_user_id` names the manager of a unit; department managers and team leaders are scoped to users in the units they manage (including child units).
 - **People:** `employee_profiles` (1 per user per org) holds title, unit, work email, timezone, work hours, presence. `skills` + `employee_skills` normalize skills.
 - **Tasks:** `tasks` hold assignment/work metadata; `task_updates` records status/progress changes.
-- **Leave:** `leave_requests` with `pending/approved/rejected`; approved leave affects availability/AI.
+- **Leave:** `leave_requests` with `pending/approved/rejected`; approved leave affects availability/AI. Only pending requests can be decided.
 - **AI:** `ai_policies` stores org mode/config; `ai_recommendations` stores input snapshot, structured output, explanation, status.
 - **Audit:** `audit_events` records important user/system/AI actions.
 
 ## Availability model
 
 - `presence_status` = online/offline only (not capacity).
-- Capacity/availability is computed from work hours, assigned task effort/deadlines, and approved leave.
+- Capacity/availability is computed from configured weekly work hours (profile `work_hours_start`/`work_hours_end`, default 40h), assigned task effort, and approved leave.
 - Pending leave is visible but not treated as approved.
+- Leave blocks assignment only when it overlaps the work window from today to the task deadline.
 
 ## Migration / initialization
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Shell } from "@/components/Shell";
+import { Shell, useChat } from "@/components/Shell";
 import { Avatar, Badge, Card, Progress, Stat } from "@/components/ui";
 import { api, AvailabilityRow, Leave, Member, Task } from "@/lib/api";
 
@@ -14,6 +14,7 @@ const priorityTone: Record<string, "neutral" | "ok" | "warn" | "danger" | "info"
 };
 
 export default function DashboardPage() {
+  const { openChat } = useChat();
   const [meRole, setMeRole] = useState<string>("employee");
   const [meName, setMeName] = useState<string>("");
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -127,6 +128,9 @@ export default function DashboardPage() {
               <div className="callout">
                 <div className="td-primary">AI recommendations</div>
                 <div className="td-secondary">Recommendations consider skills, workload, deadlines, working hours, and approved leave. Final assignment requires confirmation.</div>
+              </div>
+              <div className="form-actions" style={{ marginTop: 12 }}>
+                <button className="btn btn-secondary" type="button" onClick={openChat}>Open AI assistant</button>
               </div>
             </Card>
           </div>

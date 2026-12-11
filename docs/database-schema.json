@@ -76,10 +76,11 @@
         "parent_id": { "type": "integer", "nullable": true, "fk": "org_units.id" },
         "name": { "type": "text", "nullable": false },
         "type": { "type": "text", "nullable": false },
+        "manager_user_id": { "type": "integer", "nullable": true, "fk": "users.id" },
         "created_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" },
         "updated_at": { "type": "text", "nullable": false, "default": "CURRENT_TIMESTAMP" }
       },
-      "indexes": ["organization_id", "(organization_id,parent_id)"]
+      "indexes": ["organization_id", "(organization_id,parent_id)", "manager_user_id"]
     },
     "employee_profiles": {
       "columns": {

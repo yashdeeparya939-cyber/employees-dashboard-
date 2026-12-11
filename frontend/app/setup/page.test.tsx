@@ -7,14 +7,30 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
-vi.mock("@/lib/api", () => ({
-  api: {
-    me: vi.fn().mockResolvedValue({ user: { id: 1, name: "Avery Morgan", email: "avery@example.com" }, role: "admin", organization_id: 1 }),
-    org: vi.fn().mockResolvedValue({ id: 1, name: "Northwind Labs", timezone: "UTC" }),
-    updateOrg: vi.fn(),
-    logout: vi.fn(),
-  },
-}));
+vi.mock("@/lib/api", () => {
+  class ApiRequestError extends Error {
+    status: number;
+    constructor(message: string, status: number) {
+      super(message);
+      this.status = status;
+    }
+  }
+  return {
+    ApiRequestError,
+    api: {
+      me: vi.fn().mockResolvedValue({ user: { id: 1, name: "Avery Morgan", email: "avery@example.com" }, role: "admin", organization_id: 1 }),
+      org: vi.fn().mockResolvedValue({ id: 1, name: "Northwind Labs", timezone: "UTC" }),
+      updateOrg: vi.fn(),
+      units: vi.fn().mockResolvedValue([]),
+      members: vi.fn().mockResolvedValue([]),
+      aiPolicy: vi.fn().mockResolvedValue({ mode: "recommendation", auto_assign_enabled: false, config: {} }),
+      updateAIPolicy: vi.fn(),
+      createUnit: vi.fn(),
+      updateUnit: vi.fn(),
+      logout: vi.fn(),
+    },
+  };
+});
 
 describe("SetupPage", () => {
   it("renders organization setup controls", async () => {

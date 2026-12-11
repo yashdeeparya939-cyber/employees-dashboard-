@@ -14,6 +14,12 @@ export default function AvailabilityPage() {
   const [end, setEnd] = useState("");
   const [reason, setReason] = useState("");
   const [canReview, setCanReview] = useState(false);
+  const [title, setTitle] = useState("");
+  const [timezone, setTimezone] = useState("UTC");
+  const [workStart, setWorkStart] = useState("");
+  const [workEnd, setWorkEnd] = useState("");
+  const [presence, setPresence] = useState<"online"|"offline">("offline");
+  const [skills, setSkills] = useState("");
 
   async function load() {
     setError("");
@@ -23,6 +29,15 @@ export default function AvailabilityPage() {
       setCanReview(reviewer);
       const [l] = await Promise.all([api.leave()]);
       setLeave(l);
+      const profile = await api.myProfile();
+      if (profile.profile) {
+        setTitle(profile.profile.title || "");
+        setTimezone(profile.profile.timezone || "UTC");
+        setWorkStart(profile.profile.work_hours_start || "");
+        setWorkEnd(profile.profile.work_hours_end || "");
+        setPresence(profile.profile.presence_status || "offline");
+      }
+      setSkills(profile.skills.join(", "));
       if (reviewer) setRows(await api.availability());
       else setRows([]);
     } catch (e) { setError(e instanceof Error ? e.message : "Failed to load availability"); }
@@ -38,6 +53,25 @@ export default function AvailabilityPage() {
   async function decide(id: number, status: "approved"|"rejected") {
     setError("");
     try { await api.decideLeave(id, { status }); await load(); } catch (e) { setError(e instanceof Error ? e.message : "Failed to update leave"); }
+  }
+
+  async function saveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setError(""); setNotice("");
+    try {
+      await api.updateMyProfile({
+        title: title || undefined,
+        timezone,
+        work_hours_start: workStart || undefined,
+        work_hours_end: workEnd || undefined,
+        skills: skills.split(",").map((s) => s.trim()).filter(Boolean),
+        presence_status: presence,
+      });
+      setNotice("Work profile updated.");
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to update profile");
+    }
   }
 
   return (
@@ -120,6 +154,52 @@ export default function AvailabilityPage() {
           </form>
         </Card>
       </div>
+      <Card title="My work profile">
+        <form onSubmit={saveProfile}>
+          <div className="form-row">
+            <div className="field">
+              <label htmlFor="profile-title">Job title</label>
+              <input id="profile-title" className="input" value={title} onChange={(e)=>setTitle(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="profile-timezone">Timezone</label>
+              <select id="profile-timezone" className="input" value={timezone} onChange={(e)=>setTimezone(e.target.value)}>
+                <option value="UTC">UTC</option>
+                <option value="America/New_York">America/New_York</option>
+                <option value="Europe/London">Europe/London</option>
+                <option value="Asia/Kolkata">Asia/Kolkata</option>
+              </select>
+            </div>
+          </div>
+          <div className="form-row">
+            <div className="field">
+              <label htmlFor="profile-start">Work starts</label>
+              <input id="profile-start" className="input" type="time" value={workStart} onChange={(e)=>setWorkStart(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="profile-end">Work ends</label>
+              <input id="profile-end" className="input" type="time" value={workEnd} onChange={(e)=>setWorkEnd(e.target.value)} />
+            </div>
+          </div>
+          <div className="form-row">
+            <div className="field">
+              <label htmlFor="profile-presence">Presence</label>
+              <select id="profile-presence" className="input" value={presence} onChange={(e)=>setPresence(e.target.value as "online"|"offline")}>
+                <option value="online">Online</option>
+                <option value="offline">Offline</option>
+              </select>
+              <div className="field-hint">Presence does not determine future schedule availability.</div>
+            </div>
+            <div className="field">
+              <label htmlFor="profile-skills">Skills</label>
+              <input id="profile-skills" className="input" value={skills} onChange={(e)=>setSkills(e.target.value)} placeholder="python, fastapi" />
+            </div>
+          </div>
+          <div className="form-actions">
+            <button className="btn btn-primary" type="submit">Save profile</button>
+          </div>
+        </form>
+      </Card>
     </Shell>
   );
 }

@@ -23,6 +23,7 @@ function parseSkills(v?: string | null) { if (!v) return []; try { return JSON.p
 export default function TasksPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
+  const [meRole, setMeRole] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [filter, setFilter] = useState("");
@@ -40,14 +41,15 @@ export default function TasksPage() {
 
   async function load() {
     try {
-      const [t, m] = await Promise.all([api.tasks(), api.members().catch(() => [])]);
-      setTasks(t); setMembers(m);
+      const [t, me, m] = await Promise.all([api.tasks(), api.me(), api.members().catch(() => [])]);
+      setTasks(t); setMeRole(me.role); setMembers(m);
     } catch (e) { setError(e instanceof Error ? e.message : "Failed to load tasks"); }
   }
   useEffect(() => { load(); }, []);
 
   const memberName = (id?: number | null) => members.find((m) => m.id === id)?.name || (id ? `User ${id}` : "Unassigned");
   const visible = useMemo(() => tasks.filter((t) => !filter || String(t.assignee_user_id || "") === filter), [tasks, filter]);
+  const canManage = meRole !== null && ["owner", "admin", "department_manager", "team_leader"].includes(meRole);
 
   async function create(e: React.FormEvent) {
     e.preventDefault(); setError(""); setNotice(""); setSaving(true);
@@ -73,6 +75,19 @@ export default function TasksPage() {
       setNotice(r.needs_human_review ? "Recommendation needs human review." : "Recommendation ready. Review before assigning.");
     } catch (e) { setError(e instanceof Error ? e.message : "AI recommendation failed"); }
     finally { setRecLoading(false); }
+  }
+
+  async function confirmAssignment() {
+    if (!recTaskId || !rec?.recommended_user_id) return;
+    setError(""); setNotice("");
+    try {
+      await api.assignTask(Number(recTaskId), rec.recommended_user_id);
+      setNotice("AI recommendation confirmed and assigned.");
+      setRec(null);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to confirm assignment");
+    }
   }
 
   return (
@@ -123,7 +138,7 @@ export default function TasksPage() {
         </div>
       </Card>
 
-      <div className="grid-2">
+      {canManage && <div className="grid-2">
         <Card title="Create task">
           <form onSubmit={create}>
             <div className="field">
@@ -185,10 +200,15 @@ export default function TasksPage() {
               <div className="td-primary">Recommended assignee: {rec.recommended_user_id ? memberName(rec.recommended_user_id) : "None (human review needed)"}</div>
               <div className="td-secondary" style={{ marginTop: 6 }}>{rec.explanation}</div>
               <div className="td-secondary" style={{ marginTop: 6 }}>Needs human review: {rec.needs_human_review ? "Yes" : "No"}</div>
+              {rec.recommended_user_id && !rec.needs_human_review && (
+                <div className="form-actions" style={{ marginTop: 12 }}>
+                  <button className="btn btn-primary" type="button" onClick={confirmAssignment}>Confirm assignment</button>
+                </div>
+              )}
             </div>
           )}
         </Card>
-      </div>
+      </div>}
     </Shell>
   );
 }

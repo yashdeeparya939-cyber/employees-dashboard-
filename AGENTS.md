@@ -204,10 +204,10 @@ These are experience profiles, not fixed employee-count categories. Do not hard-
 
 ## Current State
 
-- No frontend exists in the repository yet. Build a fresh Next.js + TypeScript app in `frontend/` during Part 3.
-- There is no backend or database implementation yet.
-- The repository currently contains only `.env`, `.gitignore`, `AGENTS.md`, and `docs/PLAN.md`.
-- Implementation follows `docs/PLAN.md` phase by phase, with approval gates respected.
+- Parts 1-6 and 8-10 of `docs/PLAN.md` are complete with passing tests (backend 20, frontend 7, Playwright E2E 2).
+- Next.js frontend in `frontend/` (static export served by FastAPI), FastAPI backend in `backend/`, SQLite via versioned migrations, scripts in `scripts/`.
+- Remaining work: Final Acceptance — Docker build verification (Docker unavailable on the dev machine) and user MVP approval.
+- Implementation follows `docs/PLAN.md` phase by phase, with approval gates respected. See `docs/code-review.md` for the latest review and resolutions.
 
 ## Working Documentation
 

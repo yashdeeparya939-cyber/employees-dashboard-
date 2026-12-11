@@ -19,7 +19,11 @@ def test_init_db_idempotent(tmp_path):
             assert "tasks" in tables
             assert "audit_events" in tables
             versions = [r["version"] for r in conn.execute("SELECT version FROM schema_version ORDER BY version").fetchall()]
-            assert versions == [1]
+            assert versions == [1, 2, 3]
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(org_units)").fetchall()}
+            assert "manager_user_id" in cols
+            tables = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            assert "chat_messages" in tables
         finally:
             conn.close()
     finally:

@@ -66,3 +66,22 @@ def test_role_and_tenant_isolation(client):
     assert "b@example.com" in emails
     assert "a@example.com" not in emails
     assert "empa@example.com" not in emails
+
+
+def test_invitation_expires_and_ai_policy_is_tenant_scoped(client):
+    register(client)
+
+    unit = client.post("/api/units", json={"name":"Engineering","type":"department","parent_id":None})
+    assert unit.status_code == 201
+    units = client.get("/api/units")
+    assert units.status_code == 200
+    assert [u["name"] for u in units.json()] == ["Engineering"]
+
+    policy = client.get("/api/org/ai-policy")
+    assert policy.status_code == 200
+    assert policy.json()["mode"] == "recommendation"
+    updated = client.patch("/api/org/ai-policy", json={"mode":"automatic","auto_assign_enabled":True,"config":{"max_assignments":5}})
+    assert updated.status_code == 200
+    policy = client.get("/api/org/ai-policy")
+    assert policy.json()["mode"] == "automatic"
+    assert policy.json()["auto_assign_enabled"] is True

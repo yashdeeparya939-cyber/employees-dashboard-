@@ -4,7 +4,7 @@ from pydantic import BaseModel, EmailStr, Field
 from ..auth import AuthContext, get_current_context, require_min_role
 from ..config import settings
 from ..db import get_conn
-from ..security import expires_in, hash_password, new_token, verify_password
+from ..security import expires_in, hash_password, new_token, utc_now_iso, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -73,6 +73,10 @@ def register(payload: RegisterRequest, response: Response):
         conn.execute(
             "INSERT INTO memberships (organization_id, user_id, role) VALUES (?, ?, 'owner')",
             (org_id, user_id),
+        )
+        conn.execute(
+            "INSERT INTO ai_policies (organization_id, mode, auto_assign_enabled, config_json) VALUES (?, 'recommendation', 0, '{}')",
+            (org_id,),
         )
         token = new_token()
         conn.execute(
@@ -147,10 +151,10 @@ def create_invitation(payload: InviteRequest, ctx: AuthContext = Depends(require
         token = new_token()
         cur = conn.execute(
             """
-            INSERT INTO invitations (organization_id, email, role, token, invited_by)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO invitations (organization_id, email, role, token, invited_by, expires_at)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (ctx.organization_id, payload.email.lower(), payload.role, token, ctx.user_id),
+            (ctx.organization_id, payload.email.lower(), payload.role, token, ctx.user_id, expires_in(168)),
         )
         conn.commit()
         return {
@@ -174,6 +178,8 @@ def accept_invitation(payload: AcceptInviteRequest, response: Response):
         ).fetchone()
         if not invite:
             raise HTTPException(status_code=404, detail="Invitation not found or already used")
+        if invite["expires_at"] and invite["expires_at"] <= utc_now_iso():
+            raise HTTPException(status_code=410, detail="Invitation has expired")
         user = conn.execute("SELECT * FROM users WHERE email = ?", (invite["email"],)).fetchone()
         if user:
             user_id = user["id"]

@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -55,17 +55,24 @@ def mount_frontend() -> None:
     assets_dir = static_dir / "_next"
     if assets_dir.exists():
         app.mount("/_next", StaticFiles(directory=assets_dir), name="next-assets")
+    root = static_dir.resolve()
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def serve_frontend(full_path: str):
-        if full_path.startswith("api"):
-            return {"detail": "Not Found"}
-        target = static_dir / full_path
-        if full_path and target.is_file():
-            return FileResponse(target)
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        if full_path:
+            target = (static_dir / full_path).resolve()
+            if target.is_relative_to(root):
+                if target.is_file():
+                    return FileResponse(target)
+                if target.is_dir():
+                    nested = target / "index.html"
+                    if nested.is_file():
+                        return FileResponse(nested)
         if index_file.exists():
             return FileResponse(index_file)
-        return {"detail": "Frontend not built"}
+        raise HTTPException(status_code=404, detail="Frontend not built")
 
 
 mount_frontend()

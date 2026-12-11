@@ -58,8 +58,10 @@
 - Automated tests pass; known limitations documented.
 - `docs/` and root/`frontend/AGENTS.md` match actual implementation.
 
-## Tooling (planned)
+## Tooling
 
-- Backend: `pytest` (+ `httpx`/FastAPI TestClient) for unit/integration; coverage on core logic.
-- Frontend: Vitest + React Testing Library for unit/component; Playwright for E2E.
-- Lint/typecheck: `ruff`/`pyright` (or `mypy`) for backend; `eslint` + `tsc` for frontend. Exact commands recorded when scaffolding lands.
+- Backend: `pytest` + FastAPI TestClient - `cd backend && python -m pytest` (20 tests).
+- Frontend: Vitest + React Testing Library - `cd frontend && npm run test` (7 tests).
+- Frontend typecheck: `npx tsc --noEmit`. Static build: `npm run build`.
+- Playwright E2E: `cd frontend && npm run test:e2e` (2 tests). Starts its own backend on port 8010 with `backend/e2e.db` (`DATABASE_URL` override); uses system Chromium download from `playwright install chromium`. Non-reserved email domains required (`EmailStr` rejects `.test`).
+- Lint: `next lint` not yet configured (prompts for ESLint setup on first run); no backend linter configured.

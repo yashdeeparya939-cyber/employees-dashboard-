@@ -3,14 +3,19 @@
 import { useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { Card } from "@/components/ui";
-import { api, Org } from "@/lib/api";
-import { units } from "@/lib/data";
+import { api, AIPolicy, Member, Org, Unit } from "@/lib/api";
 
 const steps = ["Organization", "Structure", "Units", "People", "AI settings", "Review"];
 const unitTypes = ["Department", "Team", "Division", "Project group", "Custom"];
 
-function UnitTree({ parentId, depth = 0 }: { parentId: string | null; depth?: number }) {
-  const children = units.filter((u) => u.parentId === parentId);
+function UnitTree({ units, members, parentId, depth = 0, onSetManager }: {
+  units: Unit[];
+  members: Member[];
+  parentId: number | null;
+  depth?: number;
+  onSetManager: (unitId: number, managerUserId: number | null) => void;
+}) {
+  const children = units.filter((u) => u.parent_id === parentId);
   if (children.length === 0) return null;
   return (
     <ul className={depth === 0 ? "tree" : "tree-children"}>
@@ -21,9 +26,21 @@ function UnitTree({ parentId, depth = 0 }: { parentId: string | null; depth?: nu
               <div className="tree-name">{unit.name}</div>
               <div className="tree-type">{unit.type}</div>
             </div>
-            <span className="tree-meta">{units.filter((u) => u.parentId === unit.id).length} child units</span>
+            <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 }}>
+              <select
+                className="input"
+                style={{ width: "auto", minWidth: 150 }}
+                aria-label={`Manager of ${unit.name}`}
+                value={unit.manager_user_id ?? ""}
+                onChange={(e) => onSetManager(unit.id, e.target.value ? Number(e.target.value) : null)}
+              >
+                <option value="">No manager</option>
+                {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+              <span className="tree-meta" style={{ marginLeft: 0 }}>{units.filter((u) => u.parent_id === unit.id).length} child units</span>
+            </div>
           </div>
-          <UnitTree parentId={unit.id} depth={depth + 1} />
+          <UnitTree units={units} members={members} parentId={unit.id} depth={depth + 1} onSetManager={onSetManager} />
         </li>
       ))}
     </ul>
@@ -34,13 +51,19 @@ export default function SetupPage() {
   const [org, setOrg] = useState<Org | null>(null);
   const [name, setName] = useState("");
   const [timezone, setTimezone] = useState("UTC");
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [unitName, setUnitName] = useState("");
+  const [unitType, setUnitType] = useState("Team");
+  const [unitParent, setUnitParent] = useState("");
+  const [policy, setPolicy] = useState<AIPolicy>({ mode: "recommendation", auto_assign_enabled: false, config: {} });
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    api.org()
-      .then((o) => { setOrg(o); setName(o.name); setTimezone(o.timezone); })
+    Promise.all([api.org(), api.units(), api.aiPolicy(), api.members().catch(() => [] as Member[])])
+      .then(([o, u, p, m]) => { setOrg(o); setName(o.name); setTimezone(o.timezone); setUnits(u); setPolicy(p); setMembers(m); })
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to load organization"));
   }, []);
 
@@ -52,6 +75,44 @@ export default function SetupPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed");
     } finally { setSaving(false); }
+  }
+
+  async function savePolicy() {
+    setError(""); setNotice(""); setSaving(true);
+    try {
+      await api.updateAIPolicy(policy);
+      setNotice("AI assignment settings saved.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Save failed");
+    } finally { setSaving(false); }
+  }
+
+  async function createUnit() {
+    setError(""); setNotice("");
+    try {
+      const created = await api.createUnit({
+        name: unitName,
+        type: unitType,
+        parent_id: unitParent ? Number(unitParent) : null,
+      });
+      setUnits((current) => [...current, created]);
+      setUnitName("");
+      setUnitParent("");
+      setNotice("Organization unit created.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to create unit");
+    }
+  }
+
+  async function setManager(unitId: number, managerUserId: number | null) {
+    setError(""); setNotice("");
+    try {
+      const updated = await api.updateUnit(unitId, { manager_user_id: managerUserId });
+      setUnits((current) => current.map((u) => (u.id === unitId ? updated : u)));
+      setNotice("Unit manager updated.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to update unit manager");
+    }
   }
 
   return (
@@ -105,13 +166,21 @@ export default function SetupPage() {
           <p className="muted">Control how AI helps assign tasks. Managers remain responsible for final decisions in recommendation mode.</p>
           <div className="field">
             <label htmlFor="ai-mode">Assignment mode</label>
-            <select id="ai-mode" className="input" defaultValue="recommendation">
+            <select id="ai-mode" className="input" value={policy.mode} onChange={(e) => setPolicy((p) => ({ ...p, mode: e.target.value as AIPolicy["mode"] }))}>
               <option value="recommendation">Recommendation mode (manager confirms)</option>
               <option value="automatic">Automatic mode (policy-controlled)</option>
               <option value="off">Off</option>
             </select>
             <div className="field-hint">Automatic mode only applies within configured rules and permissions.</div>
           </div>
+          {policy.mode === "automatic" && (
+            <div className="field">
+              <label className="simple-row" style={{ justifyContent: "flex-start", gap: 10 }}>
+                <input type="checkbox" checked={policy.auto_assign_enabled} onChange={(e) => setPolicy((p) => ({ ...p, auto_assign_enabled: e.target.checked }))} />
+                <span className="td-primary" style={{ fontWeight: 400 }}>Enable automatic assignment</span>
+              </label>
+            </div>
+          )}
           <div className="field">
             <label>Assignment factors</label>
             <div className="simple-list">
@@ -124,39 +193,40 @@ export default function SetupPage() {
             </div>
           </div>
           <div className="notice notice-info">AI never assigns work during approved leave and never bypasses role permissions.</div>
+          <div className="form-actions" style={{ marginTop: 14 }}>
+            <button className="btn btn-primary" type="button" onClick={savePolicy} disabled={saving || (policy.mode === "automatic" && !policy.auto_assign_enabled)}>Save AI settings</button>
+          </div>
         </Card>
       </div>
 
       <div className="grid-2">
         <Card title="Organization structure" action={<button className="btn btn-secondary btn-sm" type="button">Add unit</button>}>
           <p className="muted">Default structure: Organization &gt; Departments &gt; Teams. Add custom unit types as needed.</p>
-          <UnitTree parentId={null} />
+          {units.length ? <UnitTree units={units} members={members} parentId={null} onSetManager={setManager} /> : <p className="empty">No organization units yet.</p>}
         </Card>
 
         <Card title="Add organizational unit">
           <div className="field">
             <label htmlFor="unit-name">Unit name</label>
-            <input id="unit-name" className="input" placeholder="e.g. Platform Team" />
+            <input id="unit-name" className="input" placeholder="e.g. Platform Team" value={unitName} onChange={(e) => setUnitName(e.target.value)} />
           </div>
           <div className="form-row">
             <div className="field">
               <label htmlFor="unit-type">Unit type</label>
-              <select id="unit-type" className="input" defaultValue="Team">
+              <select id="unit-type" className="input" value={unitType} onChange={(e) => setUnitType(e.target.value)}>
                 {unitTypes.map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
             </div>
             <div className="field">
               <label htmlFor="unit-parent">Parent unit</label>
-              <select id="unit-parent" className="input" defaultValue="eng">
+              <select id="unit-parent" className="input" value={unitParent} onChange={(e) => setUnitParent(e.target.value)}>
+                <option value="">No parent</option>
                 {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>
             </div>
           </div>
           <div className="form-actions">
-            <button className="btn btn-primary" type="button">Create unit</button>
-          </div>
-          <div className="notice notice-warn" style={{ marginTop: 16, marginBottom: 0 }}>
-            Structure editing is shown as a preview in this MVP build; persistence is completed in the next backend phase.
+            <button className="btn btn-primary" type="button" onClick={createUnit} disabled={unitName.trim().length < 2}>Create unit</button>
           </div>
         </Card>
       </div>

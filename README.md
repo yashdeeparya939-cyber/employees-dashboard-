@@ -51,5 +51,8 @@ npm run dev
 
 ```bash
 cd backend && python -m pytest
-cd frontend && npm run build
+cd frontend && npm run test && npm run build
+cd frontend && npx playwright install chromium && npm run test:e2e
 ```
+
+Playwright E2E starts its own backend on port 8010 using `backend/e2e.db`.

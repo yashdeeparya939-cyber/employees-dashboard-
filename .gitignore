@@ -13,6 +13,7 @@ build/
 node_modules/
 .next/
 out/
+*.tsbuildinfo
 
 # Env / local
 .env
@@ -25,3 +26,7 @@ out/
 Thumbs.db
 .vscode/
 .idea/
+
+# Playwright
+test-results/
+playwright-report/

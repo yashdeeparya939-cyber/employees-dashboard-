@@ -2,22 +2,22 @@
 
 ## Status
 
-Part 1 complete (plan + review). No application code exists yet.
+Parts 1-6 and 8-10 implemented and tested (see `docs/PLAN.md`). Final Acceptance: E2E passing; Docker verification and user approval remain.
 
-## Repository layout (target)
+## Repository layout
 
 - `frontend/` - Next.js (TypeScript) app. Static export built and served at `/` by FastAPI.
-- `backend/` - FastAPI app (Python, managed with `uv`). Owns API, auth, DB access, AI integration.
+- `backend/` - FastAPI app (Python). Owns API, auth, DB access, AI integration.
 - `scripts/` - Start/stop scripts for macOS, Windows, Linux.
-- `docs/` - Planning and implementation docs (`PLAN.md`, this file, test strategy, schema).
-- `Dockerfile` / container config at root - packages app for local run.
+- `docs/` - Planning and implementation docs (`PLAN.md`, this file, test strategy, schema, code review).
+- `Dockerfile` at root - packages app for local run.
 - `.env` (local only, gitignored) / `.env.example` (names only, committed).
 
 ## Current state
 
-- Repo contains: `.env`, `.gitignore`, `AGENTS.md`, `docs/PLAN.md`.
-- No `frontend/`, `backend/`, `scripts/`, or Docker config yet.
-- Decision: build frontend from scratch (prior "existing MVP" references were stale).
+- Frontend, backend, migrations, scripts, and Docker config exist and are wired together.
+- SQLite database auto-created from `backend/migrations` (versions tracked in `schema_version`).
+- Decision: frontend was built from scratch (prior "existing MVP" references were stale).
 
 ## API boundaries
 
@@ -32,7 +32,7 @@ Part 1 complete (plan + review). No application code exists yet.
 - Every organization-owned record carries `organization_id` (tenant scope). Every protected query filters by tenant and verifies role permissions server-side.
 - Core areas: organizations, users, memberships/roles, org units, employee profiles/skills, schedules, presence, tasks/task updates/assignments, leave requests, AI assignment policies/recommendations/audit events.
 - Data access isolated behind a repository/service layer to allow future DB migration.
-- Schema proposal saved as `docs/database-schema.json` and requires user approval before implementation (Part 5 gate).
+- Schema saved as `docs/database-schema.json`; approved and implemented in `backend/migrations` (Part 5 gate passed).
 
 ## Core workflows (MVP)
 
